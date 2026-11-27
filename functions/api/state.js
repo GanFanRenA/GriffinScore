@@ -18,7 +18,8 @@ export async function onRequestGet(context) {
     });
   } catch (err) {
     console.error("GET /api/state failed:", err);
-    return Response.json({ error: "database error" }, { status: 500 });
+    const message = err && err.message ? err.message : "database error";
+    return Response.json({ error: message }, { status: 500 });
   }
 }
 
@@ -73,6 +74,7 @@ export async function onRequestPost(context) {
     });
   } catch (err) {
     console.error("POST /api/state failed:", err);
-    return Response.json({ error: "database error" }, { status: 500 });
+    const message = err && err.message ? err.message : "database error";
+    return Response.json({ error: message }, { status: 500 });
   }
 }

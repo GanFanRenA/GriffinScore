@@ -95,7 +95,14 @@ function setSyncStatus(state) {
 
 async function fetchRemoteState() {
   const res = await fetch(API_STATE_URL, { cache: "no-store" });
-  if (!res.ok) throw new Error("fetch state failed: " + res.status);
+  if (!res.ok) {
+    let detail = "fetch state failed: " + res.status;
+    try {
+      const body = await res.json();
+      if (body && body.error) detail = body.error;
+    } catch {}
+    throw new Error(detail);
+  }
   return res.json();
 }
 
@@ -145,7 +152,12 @@ async function pushState() {
 
   dirty = true;
   setSyncStatus("offline");
-  showToast("保存失败，请检查网络后重试。");
+  let detail = "保存失败";
+  try {
+    const body = await res.json().catch(() => ({}));
+    if (body && body.error) detail = body.error;
+  } catch {}
+  showToast(detail + "，请检查网络后重试。");
 }
 
 function isAnyDialogOpen() {
@@ -1152,7 +1164,7 @@ async function bootstrap() {
   } catch (err) {
     console.error("bootstrap fetch failed:", err);
     setSyncStatus("offline");
-    showToast("无法连接服务器，请检查网络后刷新。");
+    showToast("无法连接服务器：" + (err && err.message ? err.message : "请检查网络"));
     return;
   }
 
