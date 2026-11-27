@@ -645,3 +645,36 @@ input[type="number"]:focus {
   margin-top: 16px;
   line-height: 1.5;
 }
+
+.sync-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.sync-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.sync-status.saving::before {
+  background: var(--yellow);
+}
+
+.sync-status.offline {
+  color: #b91c1c;
+}
+
+.sync-status.offline::before {
+  background: #b91c1c;
+}

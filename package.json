@@ -1,0 +1,14 @@
+{
+  "name": "griffin-score",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "House Scoreboard — school-wide shared scoreboard (Cloudflare Pages + MongoDB Atlas)",
+  "scripts": {
+    "dev": "npx wrangler@latest pages dev .",
+    "deploy": "npx wrangler@latest pages deploy ."
+  },
+  "dependencies": {
+    "mongodb": "^6.0.0"
+  }
+}

@@ -1,0 +1,4 @@
+name = "griffin-score"
+compatibility_date = "2025-03-20"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "."

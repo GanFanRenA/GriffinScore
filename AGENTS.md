@@ -6,3 +6,6 @@
 
 # 格式
 尽可能保证每个文件各司其职，防止上帝类诞生。
+
+# Commit
+每次完成一个更新后自动Commit, 格式为"Update: Content", 如果为修复问题则"Fix: Content"

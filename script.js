@@ -1,6 +1,5 @@
 "use strict";
 
-const STORAGE_KEY = "houseScoreboard";
 const GLOBAL_KEY = "__baseRankScores"; // base rows' place-points (shared across weeks)
 const CATALOG_KEY = "__activities"; // shared activity definitions (name + rank scores)
 const RANK_COUNT = 4; // 1st, 2nd, 3rd, 4th place
@@ -64,7 +63,9 @@ const hintText = document.getElementById("hintText");
 // House columns = thead headers minus the corner cell.
 const numCols = document.querySelectorAll("thead th").length - 1;
 
-let all = loadAll();
+let all = {};
+let stateRev = 0;
+let dirty = false;
 let currentWeek = null;
 let rowMenuTarget = null;
 let rankMenuTarget = null;
@@ -72,24 +73,108 @@ let editTarget = null;
 let manageMenuTarget = null;
 let editActivityTarget = null;
 
-/* ---------- persistence ---------- */
+/* ---------- persistence (server-backed via /api/state) ---------- */
 
-function loadAll() {
-  let data;
-  try {
-    data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
-  } catch {
-    data = {};
+const API_STATE_URL = "/api/state";
+const POLL_INTERVAL_MS = 3000;
+
+function setSyncStatus(state) {
+  const el = document.getElementById("syncStatus");
+  if (!el) return;
+  el.classList.remove("saving", "offline");
+  if (state === "saving") {
+    el.classList.add("saving");
+    el.textContent = "保存中…";
+  } else if (state === "offline") {
+    el.classList.add("offline");
+    el.textContent = "未连接";
+  } else {
+    el.textContent = "已保存";
   }
-  if (data.__baseRanks && !data.__baseRankScores) {
-    data.__baseRankScores = data.__baseRanks;
-  }
-  delete data.__baseRanks;
-  return data;
 }
 
+async function fetchRemoteState() {
+  const res = await fetch(API_STATE_URL, { cache: "no-store" });
+  if (!res.ok) throw new Error("fetch state failed: " + res.status);
+  return res.json();
+}
+
+// Debounced push of the whole state. Optimistic concurrency via `stateRev`.
 function saveAll() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  dirty = true;
+  setSyncStatus("saving");
+  clearTimeout(saveAll._timer);
+  saveAll._timer = setTimeout(pushState, 300);
+}
+
+async function pushState() {
+  const rev = stateRev;
+  let res;
+  try {
+    res = await fetch(API_STATE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rev, data: all }),
+    });
+  } catch (err) {
+    console.error("pushState failed:", err);
+    dirty = true;
+    setSyncStatus("offline");
+    return;
+  }
+
+  if (res.ok) {
+    const body = await res.json().catch(() => ({}));
+    stateRev = typeof body.rev === "number" ? body.rev : stateRev + 1;
+    dirty = false;
+    setSyncStatus("saved");
+    return;
+  }
+
+  if (res.status === 409) {
+    const body = await res.json().catch(() => ({}));
+    stateRev = typeof body.rev === "number" ? body.rev : stateRev + 1;
+    all = body.data && typeof body.data === "object" ? body.data : all;
+    dirty = false;
+    hideMenus();
+    render();
+    setSyncStatus("saved");
+    showToast("数据已在其他设备更新，已刷新；刚才的修改可能未保存，请重试。");
+    return;
+  }
+
+  dirty = true;
+  setSyncStatus("offline");
+  showToast("保存失败，请检查网络后重试。");
+}
+
+function isAnyDialogOpen() {
+  return (
+    !editDialog.hidden ||
+    !createDialog.hidden ||
+    !addDialog.hidden ||
+    !manageDialog.hidden ||
+    !editActivityDialog.hidden
+  );
+}
+
+async function pollRemoteState() {
+  if (dirty || isAnyDialogOpen()) return;
+  let body;
+  try {
+    body = await fetchRemoteState();
+  } catch (err) {
+    return; // transient network issue — retry on the next tick
+  }
+  if (typeof body.rev !== "number" || body.rev === stateRev) return;
+  stateRev = body.rev;
+  all = body.data && typeof body.data === "object" ? body.data : all;
+  hideMenus();
+  render();
+}
+
+function startPolling() {
+  setInterval(pollRemoteState, POLL_INTERVAL_MS);
 }
 
 function getWeeks() {
@@ -202,6 +287,7 @@ function computeScore(rankScores, placement) {
 function migrateActivities() {
   const catalog = getCatalog();
   const byName = new Map(catalog.map((a) => [a.name, a]));
+  let changed = false;
 
   getWeeks().forEach((week) => {
     const data = all[week];
@@ -221,10 +307,11 @@ function migrateActivities() {
       row.activityId = entry.id;
       delete row.name;
       delete row.rankScores;
+      changed = true;
     });
   });
 
-  saveAll();
+  if (changed) saveAll();
 }
 
 function normalize(data) {
@@ -979,7 +1066,10 @@ function getExportData() {
     .map((th) => th.textContent.trim());
 
   const rows = Array.from(scoreBody.querySelectorAll("tr:not(.total)")).map((tr) => {
-    const label = tr.querySelector("th").textContent.trim();
+    const th = tr.querySelector("th");
+    // Activity rows keep their name in an <input>, which is not captured by textContent.
+    const nameInput = th.querySelector(".row-name");
+    const label = (nameInput ? nameInput.value : th.textContent).trim();
     const values = Array.from(tr.querySelectorAll("td")).map((td) => {
       const score = td.querySelector(".cell-score");
       return (score ? score.textContent : td.textContent).trim();
@@ -1054,11 +1144,28 @@ exportBtn.addEventListener("click", exportToPptx);
 
 /* ---------- init ---------- */
 
-(function init() {
+async function bootstrap() {
+  try {
+    const body = await fetchRemoteState();
+    stateRev = typeof body.rev === "number" ? body.rev : 0;
+    all = body.data && typeof body.data === "object" ? body.data : {};
+  } catch (err) {
+    console.error("bootstrap fetch failed:", err);
+    setSyncStatus("offline");
+    showToast("无法连接服务器，请检查网络后刷新。");
+    return;
+  }
+
+  setSyncStatus("saved");
   migrateActivities();
+
   if (getWeeks().length === 0) {
     all[1] = emptyData();
     saveAll();
   }
+
   loadWeek(getWeeks()[0]);
-})();
+  startPolling();
+}
+
+bootstrap();
