@@ -3,7 +3,7 @@
 // and uses `rev` for optimistic concurrency so two admins don't silently
 // overwrite each other.
 
-import { withCollection } from "../_lib/mongo.js";
+import { withCollection, describeError } from "../_lib/mongo.js";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -18,8 +18,7 @@ export async function onRequestGet(context) {
     });
   } catch (err) {
     console.error("GET /api/state failed:", err);
-    const message = err && err.message ? err.message : "database error";
-    return Response.json({ error: message }, { status: 500 });
+    return Response.json({ error: describeError(err) }, { status: 500 });
   }
 }
 
@@ -74,7 +73,6 @@ export async function onRequestPost(context) {
     });
   } catch (err) {
     console.error("POST /api/state failed:", err);
-    const message = err && err.message ? err.message : "database error";
-    return Response.json({ error: message }, { status: 500 });
+    return Response.json({ error: describeError(err) }, { status: 500 });
   }
 }

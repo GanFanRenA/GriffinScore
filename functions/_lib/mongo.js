@@ -28,3 +28,40 @@ export async function withCollection(env, fn) {
     await client.close().catch(() => {});
   }
 }
+
+/**
+ * Flatten a MongoDB error into one readable string, including the per-server
+ * errors held on the topology description (ECONNREFUSED, ENOTFOUND, TLS
+ * handshake failures, etc.) so connection problems are actually diagnosable.
+ */
+export function describeError(err) {
+  if (!err) return "unknown error";
+  const parts = [];
+  if (err.name) parts.push(err.name);
+  if (err.message) parts.push(err.message);
+  if (err.code) parts.push("code=" + err.code);
+
+  const reason = err.reason || err.cause;
+  if (reason && reason.servers) {
+    const servers = reason.servers;
+    const entries =
+      typeof servers.entries === "function"
+        ? Array.from(servers.entries())
+        : Object.entries(servers);
+    for (const [address, server] of entries) {
+      const desc = server && server.description ? server.description : server;
+      if (!desc) continue;
+      if (desc.error && desc.error.message) {
+        parts.push(address + " -> " + desc.error.message);
+      } else if (desc.error) {
+        parts.push(address + " -> " + String(desc.error));
+      } else {
+        parts.push(address + " -> type=" + (desc.type || "unknown"));
+      }
+    }
+  } else if (reason && reason.message) {
+    parts.push("reason: " + reason.message);
+  }
+
+  return parts.join(" | ");
+}

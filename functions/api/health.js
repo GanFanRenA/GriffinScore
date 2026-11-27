@@ -1,6 +1,6 @@
 // /api/health — quick connectivity probe for the deployment checklist.
 
-import { withCollection } from "../_lib/mongo.js";
+import { withCollection, describeError } from "../_lib/mongo.js";
 
 export async function onRequestGet(context) {
   try {
@@ -10,6 +10,6 @@ export async function onRequestGet(context) {
     });
   } catch (err) {
     console.error("health check failed:", err);
-    return Response.json({ ok: false, error: err.message }, { status: 500 });
+    return Response.json({ ok: false, error: describeError(err) }, { status: 500 });
   }
 }
