@@ -949,15 +949,20 @@ document.addEventListener("keydown", (e) => {
  * Split into three parts so the output can be customized independently:
  *   1. PPTX_CONFIG  — layout/format options (edit these to change the design).
  *   2. getExportData() — a snapshot of the currently shown table (week or overview).
- *   3. exportToPptx() — builds and downloads the PPTX (PptxGenJS).
+ *   3. exportToPptx() — builds and downloads the PPTX via the local pptx-export.js module.
  */
 
 const PPTX_CONFIG = {
-  slide: { width: 13.33, height: 7.5 }, // 16:9 inches
   title: "House Scoreboard",
   subtitle: "", // set at export time (e.g. "Week 3" / "Overview")
+  titleColor: "#1f2937",
+  subtitleColor: "#6b7280",
   headerBackground: "#1f2937",
   headerText: "#ffffff",
+  bodyText: "#1f2937",
+  cellFill: "#ffffff",
+  totalFill: "#f1f5f9",
+  border: "#d1d5db",
   houseColors: {
     Red: "#dc2626",
     Yellow: "#ca8a04",
@@ -965,7 +970,6 @@ const PPTX_CONFIG = {
     Blue: "#2563eb",
   },
   fontSize: 14,
-  includeRankBadges: false,
   showTotalRow: true,
 };
 
@@ -1004,102 +1008,46 @@ function showToast(message) {
 }
 
 function exportToPptx() {
-  if (typeof PptxGenJS === "undefined") {
-    showToast("PPTX library failed to load — check your internet connection.");
-    return;
-  }
-
   const data = getExportData();
   const cfg = PPTX_CONFIG;
-  const stripHash = (c) => (c || "").replace("#", "");
 
-  const pptx = new PptxGenJS();
-  pptx.defineLayout({ name: "EXPORT", width: cfg.slide.width, height: cfg.slide.height });
-  pptx.layout = "EXPORT";
-
-  const slide = pptx.addSlide();
-
-  slide.addText(cfg.title, {
-    x: 0.5,
-    y: 0.3,
-    w: cfg.slide.width - 1,
-    h: 0.6,
-    fontSize: 26,
-    bold: true,
-    color: stripHash("#1f2937"),
-    fontFace: "Arial",
+  const stripHash = (c) => String(c || "").replace("#", "");
+  const houseColors = {};
+  Object.keys(cfg.houseColors || {}).forEach((k) => {
+    houseColors[k] = stripHash(cfg.houseColors[k]);
   });
 
-  slide.addText(data.viewTitle, {
-    x: 0.5,
-    y: 0.95,
-    w: cfg.slide.width - 1,
-    h: 0.4,
-    fontSize: 15,
-    color: stripHash("#6b7280"),
-    fontFace: "Arial",
-  });
+  const fileName = "House-Scoreboard-" + data.viewTitle.replace(/\s+/g, "-") + ".pptx";
 
-  const labelW = 4.2;
-  const tableW = cfg.slide.width - 1;
-  const houseW = (tableW - labelW) / data.headers.length;
-  const colW = [labelW].concat(data.headers.map(() => houseW));
-
-  const rawRows = [
-    [""].concat(data.headers),
-    ...data.rows.map((r) => [r.label].concat(r.values)),
-  ];
-  if (cfg.showTotalRow && data.totals.length) {
-    rawRows.push(["total score"].concat(data.totals));
-  }
-
-  const tableRows = rawRows.map((row, ri) => {
-    const isHeader = ri === 0;
-    const isTotal = cfg.showTotalRow && ri === rawRows.length - 1;
-    return row.map((cell, ci) => {
-      if (isHeader) {
-        const fill = ci === 0 ? cfg.headerBackground : cfg.houseColors[cell] || cfg.headerBackground;
-        return {
-          text: String(cell),
-          options: {
-            fill: { color: stripHash(fill) },
-            color: stripHash(cfg.headerText),
-            bold: true,
-            align: "center",
-            valign: "middle",
-          },
-        };
-      }
-      return {
-        text: String(cell),
-        options: {
-          align: ci === 0 ? "left" : "center",
-          valign: "middle",
-          bold: isTotal,
-          fill: { color: isTotal ? "F1F5F9" : "FFFFFF" },
-          color: "1F2937",
-        },
-      };
-    });
-  });
-
-  slide.addTable(tableRows, {
-    x: 0.5,
-    y: 1.5,
-    w: tableW,
-    colW,
-    rowH: 0.4,
-    border: { type: "solid", pt: 0.75, color: "D1D5DB" },
-    fontFace: "Arial",
+  const payload = {
+    fileName,
+    title: cfg.title,
+    subtitle: data.viewTitle,
+    headers: data.headers,
+    rows: data.rows,
+    totals: data.totals,
+    showTotal: cfg.showTotalRow,
     fontSize: cfg.fontSize,
-  });
+    colors: {
+      title: cfg.titleColor,
+      subtitle: cfg.subtitleColor,
+      headerBackground: cfg.headerBackground,
+      headerText: cfg.headerText,
+      bodyText: cfg.bodyText,
+      cellFill: cfg.cellFill,
+      totalFill: cfg.totalFill,
+      border: cfg.border,
+      houseColors,
+    },
+  };
 
-  const filename = "House-Scoreboard-" + data.viewTitle.replace(/\s+/g, "-") + ".pptx";
-  pptx.writeFile({ fileName: filename }).catch((err) => {
-    console.error("PPTX export failed:", err);
-    showToast("Export failed.");
-  });
-  showToast("Exported " + filename);
+  showToast("Exporting…");
+  PptxExport.download(payload)
+    .then(() => showToast("Exported " + fileName))
+    .catch((err) => {
+      console.error("PPTX export failed:", err);
+      showToast("Export failed.");
+    });
 }
 
 exportBtn.addEventListener("click", exportToPptx);
