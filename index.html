@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>House Scoreboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main>
+    <header class="toolbar">
+      <div class="week-picker">
+        <label for="weekSelect">Week</label>
+        <select id="weekSelect" aria-label="Select week"></select>
+        <button type="button" id="newWeekBtn">＋ New Week</button>
+      </div>
+      <div class="toolbar-actions">
+        <button type="button" id="createNewBtn" class="toolbar-btn">＋ Create New Activity</button>
+        <button type="button" id="manageBtn" class="toolbar-btn toolbar-icon" aria-label="Manage activities" title="Manage activities">☰</button>
+      </div>
+    </header>
+
+    <h1>House Scoreboard</h1>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="corner" scope="col"></th>
+            <th class="red" scope="col">Red</th>
+            <th class="yellow" scope="col">Yellow</th>
+            <th class="green" scope="col">Green</th>
+            <th class="blue" scope="col">Blue</th>
+          </tr>
+        </thead>
+        <tbody id="scoreBody"></tbody>
+      </table>
+    </div>
+
+    <button type="button" id="addActivityBtn" class="add-activity">＋ Add Activity Score</button>
+
+    <p class="hint" id="hintText">Right-click a row name → Edit Row (set 1st–4th place points) or Delete row. Right-click a score cell → pick that house's rank; the score is calculated from the rank and shows as small text in the cell corner.</p>
+  </main>
+
+  <div id="contextMenu" class="context-menu" hidden>
+    <button type="button" id="editRowBtn">Edit Row</button>
+    <button type="button" id="deleteRowBtn" class="danger">Delete row</button>
+  </div>
+
+  <div id="rankMenu" class="context-menu" hidden>
+    <button type="button" data-rank="1">1st place</button>
+    <button type="button" data-rank="2">2nd place</button>
+    <button type="button" data-rank="3">3rd place</button>
+    <button type="button" data-rank="4">4th place</button>
+    <div class="divider"></div>
+    <button type="button" data-rank="0">Clear ranking</button>
+  </div>
+
+  <div id="manageMenu" class="context-menu" hidden>
+    <button type="button" id="manageEditBtn">Edit Row</button>
+    <button type="button" id="manageDeleteBtn" class="danger">Delete row</button>
+  </div>
+
+  <div id="editDialog" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editDialogTitle">
+      <h2 id="editDialogTitle">Edit Row</h2>
+      <p class="modal-sub" id="editDialogSub"></p>
+      <form id="editForm">
+        <div class="rank-inputs">
+          <label>1st place
+            <input type="number" id="rank1" step="any" aria-label="1st place score" />
+          </label>
+          <label>2nd place
+            <input type="number" id="rank2" step="any" aria-label="2nd place score" />
+          </label>
+          <label>3rd place
+            <input type="number" id="rank3" step="any" aria-label="3rd place score" />
+          </label>
+          <label>4th place
+            <input type="number" id="rank4" step="any" aria-label="4th place score" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="editCancel" class="btn-cancel">Cancel</button>
+          <button type="submit" class="btn-save">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="createDialog" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="createDialogTitle">
+      <h2 id="createDialogTitle">Create New Activity</h2>
+      <form id="createForm">
+        <label class="field">Name
+          <input type="text" id="createName" placeholder="Activity name" autocomplete="off" />
+        </label>
+        <div class="rank-inputs">
+          <label>1st place
+            <input type="number" id="createRank1" step="any" aria-label="1st place score" />
+          </label>
+          <label>2nd place
+            <input type="number" id="createRank2" step="any" aria-label="2nd place score" />
+          </label>
+          <label>3rd place
+            <input type="number" id="createRank3" step="any" aria-label="3rd place score" />
+          </label>
+          <label>4th place
+            <input type="number" id="createRank4" step="any" aria-label="4th place score" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="createCancel" class="btn-cancel">Cancel</button>
+          <button type="submit" class="btn-save">Create &amp; Add</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="addDialog" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="addDialogTitle">
+      <h2 id="addDialogTitle">Add Activity</h2>
+      <input type="text" id="addSearch" class="search-input" placeholder="Search activities..." autocomplete="off" />
+      <div id="addList" class="add-list"></div>
+      <div class="modal-actions">
+        <button type="button" id="addCancel" class="btn-cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="manageDialog" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="manageDialogTitle">
+      <h2 id="manageDialogTitle">All Activities</h2>
+      <input type="text" id="manageSearch" class="search-input" placeholder="Search activities..." autocomplete="off" />
+      <div id="manageList" class="add-list"></div>
+      <div class="modal-actions">
+        <button type="button" id="manageCancel" class="btn-cancel">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editActivityDialog" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editActivityDialogTitle">
+      <h2 id="editActivityDialogTitle">Edit Activity</h2>
+      <form id="editActivityForm">
+        <label class="field">Name
+          <input type="text" id="editActivityName" autocomplete="off" />
+        </label>
+        <div class="rank-inputs">
+          <label>1st place
+            <input type="number" id="editActivityRank1" step="any" aria-label="1st place score" />
+          </label>
+          <label>2nd place
+            <input type="number" id="editActivityRank2" step="any" aria-label="2nd place score" />
+          </label>
+          <label>3rd place
+            <input type="number" id="editActivityRank3" step="any" aria-label="3rd place score" />
+          </label>
+          <label>4th place
+            <input type="number" id="editActivityRank4" step="any" aria-label="4th place score" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="editActivityCancel" class="btn-cancel">Cancel</button>
+          <button type="submit" class="btn-save">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <button type="button" id="exportBtn" class="export-btn">⬇ Export as PPTX</button>
+  <div id="exportToast" class="toast" role="status"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
