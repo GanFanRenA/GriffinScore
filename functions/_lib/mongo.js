@@ -17,8 +17,8 @@ export async function withCollection(env, fn) {
   const dbName = (env && env.MONGODB_DB) || DEFAULT_DB;
 
   const client = new MongoClient(uri, {
-    serverSelectionTimeoutMS: 8000,
-    connectTimeoutMS: 10000,
+    serverSelectionTimeoutMS: 15000,
+    connectTimeoutMS: 8000,
   });
 
   try {
