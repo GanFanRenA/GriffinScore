@@ -1,3 +1,8 @@
 name = "griffin-score"
 compatibility_date = "2026-08-04"
 pages_build_output_dir = "."
+
+[[d1_databases]]
+binding = "DB"
+database_name = "griffin-score-db"
+database_id = "65b5ccf4-5138-4f36-aa24-d01b96c3a26d"
