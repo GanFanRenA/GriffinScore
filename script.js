@@ -208,6 +208,23 @@ function isWeekBlank(week) {
   });
 }
 
+// A week is "missing" when it is not blank but at least one score cell still
+// has no rank assigned (partially filled).
+function hasMissingRank(week) {
+  const data = normalize(all[week]);
+  return data.rows.some((row) =>
+    normalizePlacements(row.placements).some((placement) => placement === null)
+  );
+}
+
+// Picker suffix for a week: "(Blank)" when empty, "(missing)" when it has
+// scores but some cell lacks a rank, and "" when every cell is ranked.
+function weekPickerSuffix(week) {
+  if (isWeekBlank(week)) return " (Blank)";
+  if (hasMissingRank(week)) return " (missing)";
+  return "";
+}
+
 function normalizeArray(values, length) {
   const out = Array(length).fill(0);
   (values || []).forEach((v, i) => {
@@ -399,7 +416,7 @@ function renderWeekSelect() {
   weeks.forEach((week) => {
     const option = document.createElement("option");
     option.value = String(week);
-    option.textContent = `Week ${week}${isWeekBlank(week) ? " (Blank)" : ""}`;
+    option.textContent = `Week ${week}${weekPickerSuffix(week)}`;
     weekSelect.appendChild(option);
   });
 
