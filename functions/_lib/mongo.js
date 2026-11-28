@@ -19,6 +19,10 @@ export async function withCollection(env, fn) {
   const client = new MongoClient(uri, {
     serverSelectionTimeoutMS: 15000,
     connectTimeoutMS: 8000,
+    // TEMPORARY DIAGNOSTIC: skip TLS cert verification to test whether
+    // workerd's node:tls verification step is what stalls the handshake.
+    tlsAllowInvalidCertificates: true,
+    tlsAllowInvalidHostnames: true,
   });
 
   try {
