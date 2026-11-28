@@ -196,6 +196,18 @@ function getWeeks() {
     .sort((a, b) => a - b);
 }
 
+// A week counts as "blank" when every cell scores 0 (nothing has been ranked
+// or the configured place-points yield no points). Used to tag empty weeks in
+// the week picker.
+function isWeekBlank(week) {
+  const data = normalize(all[week]);
+  return data.rows.every((row) => {
+    const rankScores = getRankScores(row);
+    const placements = normalizePlacements(row.placements);
+    return placements.every((placement) => computeScore(rankScores, placement) === 0);
+  });
+}
+
 function normalizeArray(values, length) {
   const out = Array(length).fill(0);
   (values || []).forEach((v, i) => {
@@ -387,7 +399,7 @@ function renderWeekSelect() {
   weeks.forEach((week) => {
     const option = document.createElement("option");
     option.value = String(week);
-    option.textContent = `Week ${week}`;
+    option.textContent = `Week ${week}${isWeekBlank(week) ? " (Blank)" : ""}`;
     weekSelect.appendChild(option);
   });
 
