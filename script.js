@@ -6,8 +6,8 @@ const RANK_COUNT = 4; // 1st, 2nd, 3rd, 4th place
 const OVERVIEW_VALUE = "__overview__";
 const PLACE_LABELS = ["", "1st", "2nd", "3rd", "4th"];
 const BASE_ROWS = [
-  { id: "base-pink", name: "Pink slip issue" },
   { id: "base-community", name: "Community Service" },
+  { id: "base-pink", name: "Pink slip issue" },
 ];
 
 const weekSelect = document.getElementById("weekSelect");
@@ -326,18 +326,33 @@ function migrateActivities() {
   if (changed) saveAll();
 }
 
+// Keep built-in (fixed) rows in the canonical BASE_ROWS order while leaving
+// activity rows in their stored order below them.
+function orderRows(rows) {
+  const fixed = rows.filter((r) => r.fixed);
+  const activities = rows.filter((r) => !r.fixed);
+  const byId = new Map(fixed.map((r) => [r.id, r]));
+  const ordered = BASE_ROWS.map((b) => byId.get(b.id)).filter(Boolean);
+  fixed.forEach((r) => {
+    if (!BASE_ROWS.some((b) => b.id === r.id)) ordered.push(r);
+  });
+  return ordered.concat(activities);
+}
+
 function normalize(data) {
   if (data && Array.isArray(data.rows)) {
     return {
-      rows: data.rows.map((r) =>
-        r.fixed
-          ? { id: r.id, name: r.name, fixed: true, placements: normalizePlacements(r.placements) }
-          : {
-              id: r.id,
-              activityId: r.activityId,
-              fixed: false,
-              placements: normalizePlacements(r.placements),
-            }
+      rows: orderRows(
+        data.rows.map((r) =>
+          r.fixed
+            ? { id: r.id, name: r.name, fixed: true, placements: normalizePlacements(r.placements) }
+            : {
+                id: r.id,
+                activityId: r.activityId,
+                fixed: false,
+                placements: normalizePlacements(r.placements),
+              }
+        )
       ),
     };
   }
@@ -1063,10 +1078,10 @@ const PPTX_CONFIG = {
   totalFill: "#f1f5f9",
   border: "#d1d5db",
   houseColors: {
-    Red: "#dc2626",
-    Yellow: "#ca8a04",
-    Green: "#16a34a",
-    Blue: "#2563eb",
+    "Blue Manta": "#2563eb",
+    "Green East Dragon": "#16a34a",
+    "Red Vermillion": "#dc2626",
+    "Yellow BigDurl": "#ca8a04",
   },
   fontSize: 14,
   showTotalRow: true,
