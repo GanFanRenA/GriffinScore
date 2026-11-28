@@ -1,12 +1,12 @@
 // /api/health — quick connectivity probe for the deployment checklist.
 
-import { withCollection, describeError } from "../_lib/mongo.js";
+import { withDb, describeError } from "../_lib/db.js";
 
 export async function onRequestGet(context) {
   try {
-    return await withCollection(context.env, async (coll) => {
-      const doc = await coll.findOne({ _id: "global" });
-      return Response.json({ ok: true, database: "connected", hasState: Boolean(doc) });
+    return await withDb(context.env, async (db) => {
+      const row = await db.prepare("SELECT rev FROM state WHERE id = 'global'").first();
+      return Response.json({ ok: true, database: "connected", hasState: Boolean(row) });
     });
   } catch (err) {
     console.error("health check failed:", err);
