@@ -635,7 +635,7 @@ function render() {
     bindNameInputs();
     addActivityBtn.hidden = false;
     createNewBtn.hidden = false;
-    hintText.textContent = "Right-click a row name → Edit Row / Delete row. Right-click a score cell → pick that house's rank.";
+    hintText.textContent = "Tap or right-click a score cell to pick a rank; tap or right-click a row name to edit or delete it.";
   }
   highlightTopColumns();
 }
@@ -682,8 +682,14 @@ newWeekBtn.addEventListener("click", () => {
 
 function showMenu(menu, x, y) {
   menu.hidden = false;
-  menu.style.left = x + "px";
-  menu.style.top = y + "px";
+  // Keep the menu fully on-screen (important on touch devices near the edges).
+  const pad = 8;
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  const left = Math.max(pad, Math.min(x, window.innerWidth - width - pad));
+  const top = Math.max(pad, Math.min(y, window.innerHeight - height - pad));
+  menu.style.left = left + "px";
+  menu.style.top = top + "px";
 }
 
 function hideMenus() {
@@ -727,6 +733,35 @@ document.addEventListener("contextmenu", (e) => {
   }
 
   hideMenus();
+});
+
+// Tap/click opens the same menus (right-click is unavailable on touch screens).
+// stopPropagation keeps the global click-to-close handler below from undoing it.
+scoreBody.addEventListener("click", (e) => {
+  // Let the inline activity-name input keep its normal editing behaviour.
+  if (e.target.closest && e.target.closest(".row-name")) return;
+
+  const tr = e.target.closest ? e.target.closest("tr") : null;
+  const inLabel = e.target.closest ? e.target.closest("th[scope='row']") : null;
+  const inCell = e.target.closest ? e.target.closest("td.score-cell") : null;
+
+  if (tr && tr.dataset.rowId && inLabel && tr.dataset.fixed === "true") {
+    e.preventDefault();
+    e.stopPropagation();
+    hideMenus();
+    rowMenuTarget = tr.dataset.rowId;
+    deleteRowBtn.hidden = true;
+    showMenu(rowMenu, e.clientX, e.clientY);
+    return;
+  }
+
+  if (inCell) {
+    e.preventDefault();
+    e.stopPropagation();
+    hideMenus();
+    rankMenuTarget = { rowId: inCell.dataset.rowId, col: Number(inCell.dataset.col) };
+    showMenu(rankMenu, e.clientX, e.clientY);
+  }
 });
 
 document.addEventListener("click", (e) => {
@@ -988,14 +1023,26 @@ function renderManageList(query) {
     nameSpan.className = "manage-name";
     nameSpan.textContent = a.name;
 
+    const actions = document.createElement("div");
+    actions.className = "manage-actions";
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "manage-edit";
+    editBtn.textContent = "Edit";
+    editBtn.addEventListener("click", () => openEditActivityDialog(a.id));
+
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "manage-delete";
     delBtn.textContent = "Delete";
     delBtn.addEventListener("click", () => deleteActivity(a.id));
 
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+
     row.appendChild(nameSpan);
-    row.appendChild(delBtn);
+    row.appendChild(actions);
     manageList.appendChild(row);
   });
 }
