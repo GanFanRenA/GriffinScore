@@ -423,10 +423,13 @@ function renderRows() {
     }
     tr.appendChild(th);
 
+    const rowScores = [];
+    const rowSpans = [];
     for (let c = 0; c < numCols; c++) {
       const placement = placements[c];
       const score = computeScore(rankScores, placement);
       colTotals[c] += score;
+      rowScores.push(score);
 
       const td = document.createElement("td");
       td.className = "score-cell";
@@ -437,6 +440,7 @@ function renderRows() {
       scoreSpan.className = "cell-score";
       scoreSpan.textContent = score;
       td.appendChild(scoreSpan);
+      rowSpans.push(scoreSpan);
 
       if (placement) {
         const rankSpan = document.createElement("span");
@@ -448,6 +452,10 @@ function renderRows() {
 
       tr.appendChild(td);
     }
+
+    rowMaxIndices(rowScores).forEach((i) => {
+      rowSpans[i].classList.add("row-max");
+    });
 
     scoreBody.appendChild(tr);
   });
@@ -517,12 +525,17 @@ function renderOverview() {
     tr.appendChild(th);
 
     const totals = sourceTotals.get(name);
+    const rowTds = [];
     for (let c = 0; c < numCols; c++) {
       const td = document.createElement("td");
       td.textContent = totals[c];
       colTotals[c] += totals[c];
       tr.appendChild(td);
+      rowTds.push(td);
     }
+    rowMaxIndices(totals).forEach((i) => {
+      rowTds[i].classList.add("row-max");
+    });
     scoreBody.appendChild(tr);
   });
 
@@ -549,6 +562,18 @@ function topColumnIndices(totals) {
     if (v === max) winners.push(i);
   });
   return winners;
+}
+
+function rowMaxIndices(values) {
+  const nums = Array.from(values || []).map((v) => Number(v) || 0);
+  if (nums.length === 0) return [];
+  const max = Math.max(...nums);
+  if (max === 0) return []; // empty row (all zeros): nothing to emphasize
+  const out = [];
+  nums.forEach((v, i) => {
+    if (v === max) out.push(i);
+  });
+  return out;
 }
 
 function highlightTopColumns() {
@@ -1111,7 +1136,7 @@ function getExportData() {
       const score = td.querySelector(".cell-score");
       return (score ? score.textContent : td.textContent).trim();
     });
-    return { label, values };
+    return { label, values, bold: rowMaxIndices(values) };
   });
 
   const totalTr = scoreBody.querySelector("tr.total");

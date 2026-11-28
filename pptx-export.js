@@ -528,12 +528,14 @@
 
     // Body rows.
     (data.rows || []).forEach((r) => {
+      const boldSet = r.bold || [];
       const cells = [r.label].concat(r.values || []).map((v, ci) =>
         cellXml(v, {
           ...cellBase,
           size: data.fontSize,
           fill: isWinner(ci) ? colors.highlightFill : colors.cellFill,
           color: colors.bodyText,
+          bold: ci > 0 && boldSet.indexOf(ci - 1) !== -1,
           align: ci === 0 ? "l" : "ctr",
           valign: "mid",
         })

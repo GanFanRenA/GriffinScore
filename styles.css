@@ -294,6 +294,15 @@ td.score-cell {
   font-weight: 600;
 }
 
+/* Row maximum score emphasis (web). */
+.cell-score.row-max {
+  font-weight: 700;
+}
+
+td.row-max {
+  font-weight: 700;
+}
+
 .cell-rank {
   position: absolute;
   right: 4px;
