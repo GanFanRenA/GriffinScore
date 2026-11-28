@@ -540,6 +540,17 @@ function renderOverview() {
   scoreBody.appendChild(totalTr);
 }
 
+function topColumnIndices(totals) {
+  const nums = Array.from(totals || []).map((v) => parseFloat(v) || 0);
+  if (nums.length === 0) return [];
+  const max = Math.max(...nums);
+  const winners = [];
+  nums.forEach((v, i) => {
+    if (v === max) winners.push(i);
+  });
+  return winners;
+}
+
 function highlightTopColumns() {
   document.querySelectorAll(".top-col").forEach((el) => el.classList.remove("top-col"));
 
@@ -548,12 +559,9 @@ function highlightTopColumns() {
 
   const totalTds = totalRow.querySelectorAll("td");
   const totals = Array.from(totalTds).map((td) => parseFloat(td.textContent) || 0);
-  if (totals.length === 0) return;
+  const winners = topColumnIndices(totals);
 
-  const max = Math.max(...totals);
-
-  totals.forEach((total, c) => {
-    if (total !== max) return;
+  winners.forEach((c) => {
     scoreBody.querySelectorAll("tr").forEach((tr) => {
       const td = tr.querySelectorAll("td")[c];
       if (td) td.classList.add("top-col");
@@ -1076,6 +1084,8 @@ const PPTX_CONFIG = {
   bodyText: "#1f2937",
   cellFill: "#ffffff",
   totalFill: "#f1f5f9",
+  highlightFill: "#dbe6f2",
+  highlightTotalFill: "#c3d4e6",
   border: "#d1d5db",
   houseColors: {
     "Blue Manta": "#2563eb",
@@ -1144,6 +1154,7 @@ function exportToPptx() {
     rows: data.rows,
     totals: data.totals,
     showTotal: cfg.showTotalRow,
+    highlightCols: topColumnIndices(data.totals),
     fontSize: cfg.fontSize,
     colors: {
       title: cfg.titleColor,
@@ -1153,6 +1164,8 @@ function exportToPptx() {
       bodyText: cfg.bodyText,
       cellFill: cfg.cellFill,
       totalFill: cfg.totalFill,
+      highlightFill: cfg.highlightFill,
+      highlightTotalFill: cfg.highlightTotalFill,
       border: cfg.border,
       houseColors,
     },

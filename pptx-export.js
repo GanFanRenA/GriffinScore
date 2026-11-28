@@ -506,6 +506,9 @@
     const grid = colW.map((w) => '<a:gridCol w="' + w + '"/>').join("");
     const rows = [];
     const cellBase = { borderPt, font };
+    // Winning house column(s): 0-based house index, matching the web highlight.
+    const winners = data.highlightCols || [];
+    const isWinner = (ci) => ci > 0 && winners.indexOf(ci - 1) !== -1;
 
     // Header row.
     const headerCells = [""]
@@ -529,7 +532,7 @@
         cellXml(v, {
           ...cellBase,
           size: data.fontSize,
-          fill: colors.cellFill,
+          fill: isWinner(ci) ? colors.highlightFill : colors.cellFill,
           color: colors.bodyText,
           align: ci === 0 ? "l" : "ctr",
           valign: "mid",
@@ -544,7 +547,7 @@
         cellXml(v, {
           ...cellBase,
           size: data.fontSize,
-          fill: colors.totalFill,
+          fill: isWinner(ci) ? colors.highlightTotalFill : colors.totalFill,
           color: colors.bodyText,
           bold: true,
           align: ci === 0 ? "l" : "ctr",
@@ -667,6 +670,8 @@
       bodyText: stripHex(c.bodyText) || "1F2937",
       cellFill: stripHex(c.cellFill) || "FFFFFF",
       totalFill: stripHex(c.totalFill) || "F1F5F9",
+      highlightFill: stripHex(c.highlightFill) || "DBE6F2",
+      highlightTotalFill: stripHex(c.highlightTotalFill) || "C3D4E6",
       border: stripHex(c.border) || "D1D5DB",
       houseColors: (c.houseColors || {}),
     };
