@@ -144,7 +144,15 @@ npm run dev   # 打开 http://127.0.0.1:8788
 
 本地调试 D1 时，需要给 `wrangler pages dev` 一个本地 D1 绑定（在 `wrangler.toml` 里临时加一段 `[[d1_databases]]`，测试完删掉即可；线上用的是控制台里第三步的绑定，两者互不影响）。
 
-本地没有 Cloudflare Access，所以用 `DEV_EMAIL`（`wrangler.toml` 的 `[vars]` 里已配）模拟登录身份——把它改成你要测试的邮箱即可在本地验证 Admin / Worker 两种界面。该回退只在 `localhost` 生效，生产环境不会触发。
+本地没有 Cloudflare Access，所以用 `.dev.vars` 里的 `DEV_EMAIL` 模拟登录身份（`wrangler pages dev` 读的是 `.dev.vars`，不是 `wrangler.toml` 的 `[vars]`）。仓库已带 `.dev.vars`，内容如下，把它改成你要测试的邮箱即可在本地验证 Admin / Worker 两种界面：
+
+```
+ADMIN_EMAILS=280028@bjsmicschool.com,yuan_ye@bjsmicschool.com,ELENA_CHEN@bjsmicschool.com,Joyce_Chi@bjsmicschool.com
+WORKER_EMAILS=280024@bjsmicschool.com
+DEV_EMAIL=280028@bjsmicschool.com
+```
+
+`DEV_EMAIL` 只在 `localhost` 生效，生产环境不会触发；`.dev.vars` 已在 `.gitignore` 中，不会提交。
 
 ---
 
