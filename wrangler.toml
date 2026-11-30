@@ -6,3 +6,10 @@ pages_build_output_dir = "."
 binding = "DB"
 database_name = "griffin-score-db"
 database_id = "65b5ccf4-5138-4f36-aa24-d01b96c3a26d"
+
+# Local dev + first-run seed. In production set these in the Cloudflare
+# dashboard (Pages → Settings → Environment variables); DEV_EMAIL is local-only.
+[vars]
+ADMIN_EMAILS = "280028@bjsmicschool.com,yuan_ye@bjsmicschool.com,ELENA_CHEN@bjsmicschool.com,Joyce_Chi@bjsmicschool.com"
+WORKER_EMAILS = "280024@bjsmicschool.com"
+DEV_EMAIL = "280028@bjsmicschool.com"

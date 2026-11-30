@@ -15,9 +15,11 @@
         <button type="button" id="newWeekBtn">＋ New Week</button>
       </div>
       <div class="toolbar-actions">
+        <span id="roleBadge" class="role-badge" role="status"></span>
         <span id="syncStatus" class="sync-status" role="status" aria-live="polite">连接中…</span>
         <button type="button" id="createNewBtn" class="toolbar-btn">＋ Create New Activity</button>
         <button type="button" id="manageBtn" class="toolbar-btn toolbar-icon" aria-label="Manage activities" title="Manage activities">☰<span class="btn-label"> Manage</span></button>
+        <button type="button" id="manageUsersBtn" class="toolbar-btn toolbar-icon" aria-label="Manage users" title="Manage users">👥<span class="btn-label"> Users</span></button>
       </div>
     </header>
 
@@ -169,10 +171,30 @@
     </div>
   </div>
 
+  <div id="manageUsersDialog" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="manageUsersDialogTitle">
+      <h2 id="manageUsersDialogTitle">Manage Users</h2>
+      <p class="modal-sub">Add users or change their role. Changes take effect immediately.</p>
+      <form id="addUserForm" class="add-user-form">
+        <input type="email" id="addUserEmail" placeholder="user@bjsmicschool.com" autocomplete="off" aria-label="User email" />
+        <select id="addUserRole" aria-label="User role">
+          <option value="worker">Worker</option>
+          <option value="admin">Admin</option>
+        </select>
+        <button type="submit" class="btn-save">Add</button>
+      </form>
+      <div id="usersList" class="users-list"></div>
+      <div class="modal-actions">
+        <button type="button" id="manageUsersCancel" class="btn-cancel">Close</button>
+      </div>
+    </div>
+  </div>
+
   <button type="button" id="exportBtn" class="export-btn">⬇ Export as PPTX</button>
   <div id="exportToast" class="toast" role="status"></div>
 
   <script src="pptx-export.js"></script>
+  <script src="permissions.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

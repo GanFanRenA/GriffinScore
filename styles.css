@@ -723,6 +723,134 @@ input[type="number"]:focus {
   background: #b91c1c;
 }
 
+/* ---------- role badge & user management ---------- */
+
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.role-badge--admin {
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.role-badge--worker {
+  color: #374151;
+  border-color: var(--line);
+  background: #ffffff;
+}
+
+.role-badge--anonymous {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.add-user-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.add-user-form input[type="email"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: inherit;
+}
+
+.add-user-form select {
+  padding: 8px 10px;
+  font-size: 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: inherit;
+}
+
+.add-user-form input:focus,
+.add-user-form select:focus {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+  border-color: var(--blue);
+}
+
+.users-list {
+  max-height: 300px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.user-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.user-email {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-role {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  font-size: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* Read-only row-name inputs (worker view): look like plain text, not editable. */
+.row-name[readonly] {
+  cursor: default;
+}
+
+.row-name[readonly]:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
+.row-name[readonly]:focus {
+  outline: none;
+  border-color: transparent;
+  background: transparent;
+}
+
 /* ---------- small screens & touch devices ---------- */
 @media (max-width: 640px) {
   body {
@@ -854,5 +982,13 @@ input[type="number"]:focus {
 
   .add-list {
     max-height: 50vh;
+  }
+
+  .add-user-form {
+    flex-wrap: wrap;
+  }
+
+  .add-user-form input[type="email"] {
+    flex: 1 1 100%;
   }
 }

@@ -60,6 +60,15 @@ const editActivityCancelBtn = document.getElementById("editActivityCancel");
 
 const hintText = document.getElementById("hintText");
 
+const roleBadge = document.getElementById("roleBadge");
+const manageUsersBtn = document.getElementById("manageUsersBtn");
+const manageUsersDialog = document.getElementById("manageUsersDialog");
+const addUserForm = document.getElementById("addUserForm");
+const addUserEmail = document.getElementById("addUserEmail");
+const addUserRole = document.getElementById("addUserRole");
+const usersList = document.getElementById("usersList");
+const manageUsersCancel = document.getElementById("manageUsersCancel");
+
 // House columns = thead headers minus the corner cell.
 const numCols = document.querySelectorAll("thead th").length - 1;
 
@@ -72,6 +81,7 @@ let rankMenuTarget = null;
 let editTarget = null;
 let manageMenuTarget = null;
 let editActivityTarget = null;
+let currentUser = null; // { email, role } from /api/me
 
 /* ---------- persistence (server-backed via /api/state) ---------- */
 
@@ -166,7 +176,8 @@ function isAnyDialogOpen() {
     !createDialog.hidden ||
     !addDialog.hidden ||
     !manageDialog.hidden ||
-    !editActivityDialog.hidden
+    !editActivityDialog.hidden ||
+    !manageUsersDialog.hidden
   );
 }
 
@@ -187,6 +198,48 @@ async function pollRemoteState() {
 
 function startPolling() {
   setInterval(pollRemoteState, POLL_INTERVAL_MS);
+}
+
+/* ---------- role & permissions (client-side UI gating) ---------- */
+
+function canEdit() {
+  return Permissions.canEdit(currentUser && currentUser.role);
+}
+
+function renderRoleBadge() {
+  if (!roleBadge) return;
+  roleBadge.classList.remove("role-badge--anonymous", "role-badge--admin", "role-badge--worker");
+  if (!currentUser || !currentUser.email || !currentUser.role) {
+    roleBadge.textContent = "未登录";
+    roleBadge.classList.add("role-badge--anonymous");
+    return;
+  }
+  const isAdmin = currentUser.role === Permissions.ROLES.ADMIN;
+  roleBadge.textContent = (isAdmin ? "Admin · " : "Worker · ") + currentUser.email;
+  roleBadge.classList.add(isAdmin ? "role-badge--admin" : "role-badge--worker");
+}
+
+// Show/hide controls based on role AND the current view (overview vs week).
+function refreshControls() {
+  const edit = canEdit();
+  const manageUsers = Permissions.canManageUsers(currentUser && currentUser.role);
+  newWeekBtn.hidden = !edit;
+  manageBtn.hidden = !edit;
+  manageUsersBtn.hidden = !manageUsers;
+  createNewBtn.hidden = !edit || currentWeek == null;
+  addActivityBtn.hidden = !edit || currentWeek == null;
+}
+
+async function loadCurrentUser() {
+  try {
+    const res = await fetch("/api/me", { cache: "no-store" });
+    currentUser = res.ok ? await res.json() : null;
+  } catch (err) {
+    console.error("load /api/me failed:", err);
+    currentUser = null;
+  }
+  renderRoleBadge();
+  refreshControls();
 }
 
 function getWeeks() {
@@ -627,23 +680,23 @@ function render() {
   renderWeekSelect();
   if (currentWeek == null) {
     renderOverview();
-    addActivityBtn.hidden = true;
-    createNewBtn.hidden = true;
     hintText.textContent = "Overview: total of all weeks, broken down by source.";
   } else {
     renderRows();
     bindNameInputs();
-    addActivityBtn.hidden = false;
-    createNewBtn.hidden = false;
     hintText.textContent = "Tap or right-click a score cell to pick a rank; tap or right-click a row name to edit or delete it.";
   }
+  refreshControls();
   highlightTopColumns();
 }
 
 function bindNameInputs() {
+  const editable = canEdit();
   scoreBody.querySelectorAll(".row-name").forEach((input) => {
+    input.readOnly = !editable;
     input.addEventListener("focus", () => input.select());
     input.addEventListener("input", () => {
+      if (!editable) return;
       const rowId = input.closest("tr").dataset.rowId;
       const row = currentData().rows.find((r) => r.id === rowId);
       if (row) setActivityName(row.activityId, input.value);
@@ -702,6 +755,8 @@ function hideMenus() {
 }
 
 document.addEventListener("contextmenu", (e) => {
+  if (!canEdit()) return hideMenus();
+
   const tr = e.target.closest ? e.target.closest("tr") : null;
   const inLabel = e.target.closest ? e.target.closest("th[scope='row']") : null;
   const inCell = e.target.closest ? e.target.closest("td.score-cell") : null;
@@ -738,6 +793,7 @@ document.addEventListener("contextmenu", (e) => {
 // Tap/click opens the same menus (right-click is unavailable on touch screens).
 // stopPropagation keeps the global click-to-close handler below from undoing it.
 scoreBody.addEventListener("click", (e) => {
+  if (!canEdit()) return;
   // Let the inline activity-name input keep its normal editing behaviour.
   if (e.target.closest && e.target.closest(".row-name")) return;
 
@@ -1157,6 +1213,152 @@ editActivityDialog.addEventListener("click", (e) => {
   if (e.target === editActivityDialog) closeEditActivityDialog();
 });
 
+/* ---------- manage-users dialog (admin only) ---------- */
+
+async function fetchUsers() {
+  const res = await fetch("/api/users", { cache: "no-store" });
+  if (!res.ok) {
+    let detail = "load users failed: " + res.status;
+    try {
+      const body = await res.json();
+      if (body && body.error) detail = body.error;
+    } catch {}
+    throw new Error(detail);
+  }
+  return res.json();
+}
+
+async function saveUser(email, role) {
+  const res = await fetch("/api/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, role }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body && body.error) || "save user failed");
+  }
+  return res.json();
+}
+
+async function removeUser(email) {
+  const res = await fetch("/api/users?email=" + encodeURIComponent(email), { method: "DELETE" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body && body.error) || "delete user failed");
+  }
+  return res.json();
+}
+
+function renderUsersList(users) {
+  usersList.innerHTML = "";
+
+  if (!users || users.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "add-list-empty";
+    empty.textContent = "No users yet.";
+    usersList.appendChild(empty);
+    return;
+  }
+
+  users.forEach((u) => {
+    const row = document.createElement("div");
+    row.className = "user-item";
+
+    const emailSpan = document.createElement("span");
+    emailSpan.className = "user-email";
+    emailSpan.textContent = u.email;
+
+    const roleSelect = document.createElement("select");
+    roleSelect.className = "user-role";
+    roleSelect.setAttribute("aria-label", "Role for " + u.email);
+    [Permissions.ROLES.ADMIN, Permissions.ROLES.WORKER].forEach((r) => {
+      const option = document.createElement("option");
+      option.value = r;
+      option.textContent = r === Permissions.ROLES.ADMIN ? "Admin" : "Worker";
+      if (u.role === r) option.selected = true;
+      roleSelect.appendChild(option);
+    });
+    roleSelect.addEventListener("change", async () => {
+      try {
+        renderUsersList(await saveUser(u.email, roleSelect.value));
+      } catch (err) {
+        showToast(err.message || "保存失败");
+        loadUsers();
+      }
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "manage-delete";
+    delBtn.textContent = "Delete";
+    delBtn.addEventListener("click", async () => {
+      if (!window.confirm(`Remove ${u.email}?`)) return;
+      try {
+        renderUsersList(await removeUser(u.email));
+      } catch (err) {
+        showToast(err.message || "删除失败");
+        loadUsers();
+      }
+    });
+
+    row.appendChild(emailSpan);
+    row.appendChild(roleSelect);
+    row.appendChild(delBtn);
+    usersList.appendChild(row);
+  });
+}
+
+async function loadUsers() {
+  try {
+    renderUsersList(await fetchUsers());
+  } catch (err) {
+    usersList.innerHTML = "";
+    const empty = document.createElement("div");
+    empty.className = "add-list-empty";
+    empty.textContent = "无法加载用户：" + (err.message || err);
+    usersList.appendChild(empty);
+  }
+}
+
+function openManageUsersDialog() {
+  hideMenus();
+  addUserForm.reset();
+  loadUsers();
+  manageUsersDialog.hidden = false;
+  addUserEmail.focus();
+}
+
+manageUsersBtn.addEventListener("click", () => {
+  hideMenus();
+  openManageUsersDialog();
+});
+
+manageUsersCancel.addEventListener("click", () => {
+  manageUsersDialog.hidden = true;
+});
+
+manageUsersDialog.addEventListener("click", (e) => {
+  if (e.target === manageUsersDialog) manageUsersDialog.hidden = true;
+});
+
+addUserForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = addUserEmail.value.trim();
+  const role = addUserRole.value;
+  if (!email) {
+    addUserEmail.focus();
+    return;
+  }
+  try {
+    renderUsersList(await saveUser(email, role));
+    addUserForm.reset();
+    addUserEmail.focus();
+  } catch (err) {
+    showToast(err.message || "添加失败");
+  }
+});
+
 /* ---------- escape closes dialogs ---------- */
 
 document.addEventListener("keydown", (e) => {
@@ -1166,6 +1368,7 @@ document.addEventListener("keydown", (e) => {
   if (!addDialog.hidden) closeAddDialog();
   if (!manageDialog.hidden) closeManageDialog();
   if (!editActivityDialog.hidden) closeEditActivityDialog();
+  if (!manageUsersDialog.hidden) manageUsersDialog.hidden = true;
 });
 
 /* ---------- export to PPTX ----------
@@ -1286,6 +1489,8 @@ exportBtn.addEventListener("click", exportToPptx);
 /* ---------- init ---------- */
 
 async function bootstrap() {
+  await loadCurrentUser();
+
   try {
     const body = await fetchRemoteState();
     stateRev = typeof body.rev === "number" ? body.rev : 0;
@@ -1298,14 +1503,22 @@ async function bootstrap() {
   }
 
   setSyncStatus("saved");
-  migrateActivities();
 
-  if (getWeeks().length === 0) {
-    all[1] = emptyData();
-    saveAll();
+  // Read-only users never write; only admins seed/migrate shared state.
+  if (canEdit()) {
+    migrateActivities();
+    if (getWeeks().length === 0) {
+      all[1] = emptyData();
+      saveAll();
+    }
   }
 
-  loadWeek(getWeeks()[0]);
+  if (getWeeks().length > 0) {
+    loadWeek(getWeeks()[0]);
+  } else {
+    currentWeek = null;
+    render();
+  }
   startPolling();
 }
 

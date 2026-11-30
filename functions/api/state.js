@@ -4,9 +4,17 @@
 // overwrite each other.
 
 import { withDb, describeError } from "../_lib/db.js";
+import { ROLE_ADMIN, ROLE_WORKER } from "../_lib/auth.js";
 
 const STATE_ID = "global";
 const MAX_BYTES = 5 * 1024 * 1024;
+
+// The root _middleware.js resolves the caller's role; these guards are the
+// hard enforcement (never trust the client) — read is open to admin+worker,
+// write is admin-only.
+function roleOf(context) {
+  return context.data && context.data.role;
+}
 
 function safeParse(text) {
   try {
@@ -17,6 +25,10 @@ function safeParse(text) {
 }
 
 export async function onRequestGet(context) {
+  const role = roleOf(context);
+  if (role !== ROLE_ADMIN && role !== ROLE_WORKER) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
+  }
   try {
     return await withDb(context.env, async (db) => {
       const row = await db
@@ -35,6 +47,10 @@ export async function onRequestGet(context) {
 }
 
 export async function onRequestPost(context) {
+  if (roleOf(context) !== ROLE_ADMIN) {
+    return Response.json({ error: "forbidden" }, { status: 403 });
+  }
+
   let body;
   try {
     body = await context.request.json();
