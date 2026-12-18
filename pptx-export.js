@@ -180,17 +180,17 @@
     slideW: 12192000, // 16:9 (13.333in)
     slideH: 6858000, // 7.5in
     margin: 457200, // 0.5in
-    labelW: 3840480, // 4.2in
+    labelW: 2743200, // 3.0in
     rowH: 365760, // 0.4in
     titleY: 274320, // 0.3in
-    titleH: 548640, // 0.6in
-    subtitleY: 868680, // 0.95in
-    subtitleH: 365760, // 0.4in
+    titleH: 640080, // 0.7in
+    subtitleY: 960120, // 1.05in
+    subtitleH: 347472, // 0.38in
     tableY: 1371600, // 1.5in
     borderPt: 0.75,
     font: "Arial",
-    titleSizePt: 26,
-    subtitleSizePt: 15,
+    titleSizePt: 32,
+    subtitleSizePt: 14,
   };
 
   const EMU_PER_INCH = 914400;
@@ -544,6 +544,20 @@
     const fill = o.fill ? solidFillXml(o.fill, o.fillAlpha) : "<a:noFill/>";
     const line = o.lineColor ? outlineXml(o.lineColor, o.lineWidthPt, o.lineAlpha) : "<a:ln><a:noFill/></a:ln>";
     const rot = o.rot ? ' rot="' + Math.round(o.rot) + '"' : "";
+    const adjust =
+      o.adjust == null
+        ? "<a:avLst/>"
+        : '<a:avLst><a:gd name="adj" fmla="val ' + Math.round(o.adjust) + '"/></a:avLst>';
+    const shadow = o.shadow
+      ? '<a:effectLst><a:outerShdw blurRad="' +
+        inch(0.18) +
+        '" dist="' +
+        inch(0.05) +
+        '" dir="5400000" algn="tl" rotWithShape="0">' +
+        '<a:srgbClr val="0F172A"><a:alpha val="' +
+        Math.round(o.shadowAlpha == null ? 14000 : o.shadowAlpha) +
+        '"/></a:srgbClr></a:outerShdw></a:effectLst>'
+      : "";
     return (
       "<p:sp>" +
       '<p:nvSpPr><p:cNvPr id="' +
@@ -565,9 +579,12 @@
       '"/></a:xfrm>' +
       '<a:prstGeom prst="' +
       escapeXml(geometry || "rect") +
-      '"><a:avLst/></a:prstGeom>' +
+      '">' +
+      adjust +
+      "</a:prstGeom>" +
       fill +
       line +
+      shadow +
       "</p:spPr>" +
       textBodyXml(o.text, o) +
       "</p:sp>"
@@ -658,7 +675,9 @@
       "<a:lstStyle/>" +
       paragraph(run(text, o), align) +
       "</a:txBody>" +
-      "<a:tcPr>" +
+      "<a:tcPr anchor=\"" +
+      anchor +
+      '">' +
       '<a:solidFill><a:srgbClr val="' +
       fill +
       '"/></a:solidFill>' +
@@ -674,7 +693,7 @@
   function tableXml(id, x, y, cx, colW, rowH, borderPt, font, data, colors) {
     const grid = colW.map((w) => '<a:gridCol w="' + w + '"/>').join("");
     const rows = [];
-    const cellBase = { borderPt, font };
+    const cellBase = { borderPt, font, border: colors.border };
     // Winning house column(s): 0-based house index, matching the web highlight.
     const winners = data.highlightCols || [];
     const isWinner = (ci) => ci > 0 && winners.indexOf(ci - 1) !== -1;
@@ -686,7 +705,7 @@
         cellXml(h, {
           ...cellBase,
           size: data.fontSize,
-          fill: ci === 0 ? colors.headerBackground : colors.houseColors[h] || colors.headerBackground,
+          fill: ci === 0 ? colors.cornerFill : colors.houseColors[h] || colors.headerBackground,
           color: colors.headerText,
           bold: true,
           align: "ctr",
@@ -696,13 +715,14 @@
     rows.push('<a:tr h="' + rowH + '">' + headerCells.join("") + "</a:tr>");
 
     // Body rows.
-    (data.rows || []).forEach((r) => {
+    (data.rows || []).forEach((r, rowIndex) => {
       const boldSet = r.bold || [];
+      const baseFill = rowIndex % 2 === 1 ? colors.rowAltFill : colors.cellFill;
       const cells = [r.label].concat(r.values || []).map((v, ci) =>
         cellXml(v, {
           ...cellBase,
           size: data.fontSize,
-          fill: isWinner(ci) ? colors.highlightFill : colors.cellFill,
+          fill: isWinner(ci) ? colors.highlightFill : baseFill,
           color: colors.bodyText,
           bold: ci > 0 && boldSet.indexOf(ci - 1) !== -1,
           align: ci === 0 ? "l" : "ctr",
@@ -761,15 +781,39 @@
     );
   }
 
+  function backgroundXml(background) {
+    if (!background) return "";
+    if (typeof background === "string") {
+      return "<p:bg><p:bgPr>" + solidFillXml(background) + "<a:effectLst/></p:bgPr></p:bg>";
+    }
+    const stops = Array.isArray(background.colors)
+      ? background.colors.map((color) => stripHex(color)).filter(Boolean)
+      : [];
+    if (!stops.length) return "";
+    const gsLst = stops
+      .map((color, index) => {
+        const position = stops.length === 1 ? 0 : Math.round((index * 100000) / (stops.length - 1));
+        return '<a:gs pos="' + position + '">' + colorXml(color) + "</a:gs>";
+      })
+      .join("");
+    const angle = background.angle == null ? 5400000 : Math.round(background.angle);
+    return (
+      "<p:bg><p:bgPr>" +
+      '<a:gradFill rotWithShape="1"><a:gsLst>' +
+      gsLst +
+      "</a:gsLst>" +
+      '<a:lin ang="' +
+      angle +
+      '" scaled="1"/></a:gradFill>' +
+      "<a:effectLst/></p:bgPr></p:bg>"
+    );
+  }
+
   function slideDocumentXml(shapes, options) {
     const o = options || {};
     const slideW = o.slideW;
     const slideH = o.slideH;
-    const background = o.background
-      ? "<p:bg><p:bgPr>" +
-        solidFillXml(o.background) +
-        "<a:effectLst/></p:bgPr></p:bg>"
-      : "";
+    const background = backgroundXml(o.background);
     return (
       XML_DECL +
       "<p:sld " +
@@ -802,41 +846,106 @@
   function scoreSlideXml(data, colors, layout) {
     const slideW = layout.slideW;
     const slideH = layout.slideH;
-    const margin = layout.margin;
-    const tableW = slideW - 2 * margin;
-    const labelW = layout.labelW;
-    const houseW = Math.round((tableW - labelW) / data.headers.length);
-    const rowH = layout.rowH;
+    const headers = data.headers;
 
-    const colW = [labelW].concat(data.headers.map(() => houseW));
+    const cardX = inch(0.55);
+    const cardY = data.subtitle
+      ? layout.subtitleY + layout.subtitleH + inch(0.22)
+      : data.title
+        ? layout.titleY + layout.titleH + inch(0.22)
+        : inch(0.5);
+    const cardW = slideW - 2 * cardX;
+    const cardH = slideH - inch(0.32) - cardY;
+    const cardPad = inch(0.22);
+    const tableX = cardX + cardPad;
+    const tableW = cardW - 2 * cardPad;
+    const tableAreaTop = cardY + cardPad;
+    const tableAreaH = cardH - 2 * cardPad;
 
     const shapes = [];
+    shapes.push(
+      shapeXml(2, "Scorecard", "roundRect", cardX, cardY, cardW, cardH, {
+        fill: colors.cardFill,
+        lineColor: colors.cardBorder,
+        lineWidthPt: 1,
+        shadow: true,
+        adjust: 5000,
+      })
+    );
+
     if (data.title) {
       shapes.push(
-        textShape(2, margin, layout.titleY, tableW, layout.titleH, data.title, {
+        textShape(3, 0, layout.titleY, slideW, layout.titleH, data.title, {
+          name: "Score title",
           size: layout.titleSizePt,
           bold: true,
           color: colors.title,
-          align: "l",
+          align: "ctr",
+          anchor: "ctr",
           font: layout.font,
         })
       );
     }
+
     if (data.subtitle) {
+      const pillW = Math.max(inch(1.45), inch(0.105 * String(data.subtitle).length + 0.62));
+      const pillX = Math.round((slideW - pillW) / 2);
       shapes.push(
-        textShape(3, margin, layout.subtitleY, tableW, layout.subtitleH, data.subtitle, {
+        textShape(4, pillX, layout.subtitleY, pillW, layout.subtitleH, data.subtitle, {
+          name: "Score week",
+          prst: "roundRect",
           size: layout.subtitleSizePt,
-          color: colors.subtitle,
-          align: "l",
+          bold: true,
+          color: colors.subtitleText,
+          align: "ctr",
+          anchor: "ctr",
           font: layout.font,
+          fill: colors.subtitleFill,
+          adjust: 50000,
         })
       );
     }
+
+    const rowCount =
+      1 +
+      (data.rows || []).length +
+      (data.showTotal && data.totals && data.totals.length ? 1 : 0);
+    const rowH = Math.min(inch(1.15), Math.floor(tableAreaH / rowCount));
+    const tableH = rowH * rowCount;
+    const tableY = tableAreaTop + Math.round((tableAreaH - tableH) / 2);
+
+    const fitFontSize = Math.max(10, Math.floor((rowH / 12700) * 0.55));
+    const tableData = Object.assign({}, data, {
+      fontSize: Math.min(data.fontSize || layout.subtitleSizePt, fitFontSize),
+    });
+
+    const labelW = Math.min(layout.labelW, Math.round(tableW * 0.32));
+    const houseW = Math.round((tableW - labelW) / headers.length);
+    const colW = [labelW].concat(headers.map(() => houseW));
+
     shapes.push(
-      tableXml(4, margin, layout.tableY, tableW, colW, rowH, layout.borderPt, layout.font, data, colors)
+      tableXml(
+        5,
+        tableX,
+        tableY,
+        tableW,
+        colW,
+        rowH,
+        layout.borderPt,
+        layout.font,
+        tableData,
+        colors
+      )
     );
 
-    return slideDocumentXml(shapes, { slideW, slideH });
+    return slideDocumentXml(shapes, {
+      slideW,
+      slideH,
+      background: {
+        colors: [colors.pageBackground, colors.pageBackgroundEnd],
+        angle: 5400000,
+      },
+    });
   }
 
   function addLineShape(shapes, nextId, x1, y1, x2, y2, opts) {
@@ -1206,6 +1315,14 @@
       highlightFill: stripHex(c.highlightFill) || "DBE6F2",
       highlightTotalFill: stripHex(c.highlightTotalFill) || "C3D4E6",
       border: stripHex(c.border) || "D1D5DB",
+      rowAltFill: stripHex(c.rowAltFill) || "F7FAFC",
+      cornerFill: stripHex(c.cornerFill) || "FFFFFF",
+      pageBackground: stripHex(c.pageBackground) || "EEF3F9",
+      pageBackgroundEnd: stripHex(c.pageBackgroundEnd) || "F8FAFC",
+      cardFill: stripHex(c.cardFill) || "FFFFFF",
+      cardBorder: stripHex(c.cardBorder) || "D9E2F0",
+      subtitleFill: stripHex(c.subtitleFill) || "E8F0FE",
+      subtitleText: stripHex(c.subtitleText) || "1D4ED8",
       houseColors: (c.houseColors || {}),
     };
   }
