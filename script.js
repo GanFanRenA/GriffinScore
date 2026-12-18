@@ -1375,7 +1375,7 @@ document.addEventListener("keydown", (e) => {
  * Split into three parts so the output can be customized independently:
  *   1. PPTX_CONFIG  — layout/format options (edit these to change the design).
  *   2. getExportData() — a snapshot of the currently shown table (week or overview).
- *   3. exportToPptx() — builds and downloads the PPTX via the local pptx-export.js module.
+ *   3. exportToPptx() — loads house icons and downloads the three-slide deck.
  */
 
 const PPTX_CONFIG = {
@@ -1397,14 +1397,32 @@ const PPTX_CONFIG = {
     "Red Vermillion": "#dc2626",
     "Yellow BigDurl": "#ca8a04",
   },
+  houseImageRoot: "asset/images/houseImg",
+  cover: {
+    title: "Who Will Win?",
+    background: "#334859",
+    titleColor: "#ffffff",
+    accent: "#dabf8a",
+    divider: "#d8dee9",
+    fireworkColors: ["#7c83d6", "#c26a9c", "#6ea8d8"],
+  },
+  winner: {
+    title: "WINNING HOUSE",
+    background: "#23212a",
+    accent: "#dabf8a",
+    muted: "#a8a29e",
+  },
   fontSize: 14,
   showTotalRow: true,
 };
 
 function getExportData() {
-  const headers = Array.from(document.querySelectorAll("thead th"))
-    .slice(1)
-    .map((th) => th.textContent.trim());
+  const houseHeaders = Array.from(document.querySelectorAll("thead th")).slice(1);
+  const headers = houseHeaders.map((th) => th.textContent.trim());
+  const houses = houseHeaders.map((th) => ({
+    name: th.textContent.trim(),
+    color: th.classList[0] || th.textContent.trim().split(/\s+/)[0].toLowerCase(),
+  }));
 
   const rows = Array.from(scoreBody.querySelectorAll("tr:not(.total)")).map((tr) => {
     const th = tr.querySelector("th");
@@ -1425,6 +1443,7 @@ function getExportData() {
 
   return {
     headers,
+    houses,
     rows,
     totals,
     viewTitle: currentWeek == null ? "Overview" : "Week " + currentWeek,
@@ -1438,7 +1457,7 @@ function showToast(message) {
   showToast._timer = setTimeout(() => exportToast.classList.remove("show"), 2000);
 }
 
-function exportToPptx() {
+async function exportToPptx() {
   const data = getExportData();
   const cfg = PPTX_CONFIG;
 
@@ -1450,38 +1469,49 @@ function exportToPptx() {
 
   const fileName = "House-Scoreboard-" + data.viewTitle.replace(/\s+/g, "-") + ".pptx";
 
-  const payload = {
-    fileName,
-    title: cfg.title,
-    subtitle: data.viewTitle,
-    headers: data.headers,
-    rows: data.rows,
-    totals: data.totals,
-    showTotal: cfg.showTotalRow,
-    highlightCols: topColumnIndices(data.totals),
-    fontSize: cfg.fontSize,
-    colors: {
-      title: cfg.titleColor,
-      subtitle: cfg.subtitleColor,
-      headerBackground: cfg.headerBackground,
-      headerText: cfg.headerText,
-      bodyText: cfg.bodyText,
-      cellFill: cfg.cellFill,
-      totalFill: cfg.totalFill,
-      highlightFill: cfg.highlightFill,
-      highlightTotalFill: cfg.highlightTotalFill,
-      border: cfg.border,
-      houseColors,
-    },
-  };
-
   showToast("Exporting…");
-  PptxExport.download(payload)
-    .then(() => showToast("Exported " + fileName))
-    .catch((err) => {
-      console.error("PPTX export failed:", err);
-      showToast("Export failed.");
+  exportBtn.disabled = true;
+  try {
+    const houses = await HouseImages.load(data.houses, {
+      root: cfg.houseImageRoot,
     });
+
+    const payload = {
+      fileName,
+      title: cfg.title,
+      subtitle: data.viewTitle,
+      headers: data.headers,
+      houses,
+      rows: data.rows,
+      totals: data.totals,
+      showTotal: cfg.showTotalRow,
+      highlightCols: topColumnIndices(data.totals),
+      fontSize: cfg.fontSize,
+      cover: cfg.cover,
+      winner: cfg.winner,
+      colors: {
+        title: cfg.titleColor,
+        subtitle: cfg.subtitleColor,
+        headerBackground: cfg.headerBackground,
+        headerText: cfg.headerText,
+        bodyText: cfg.bodyText,
+        cellFill: cfg.cellFill,
+        totalFill: cfg.totalFill,
+        highlightFill: cfg.highlightFill,
+        highlightTotalFill: cfg.highlightTotalFill,
+        border: cfg.border,
+        houseColors,
+      },
+    };
+
+    await PptxExport.download(payload);
+    showToast("Exported " + fileName);
+  } catch (err) {
+    console.error("PPTX export failed:", err);
+    showToast("Export failed.");
+  } finally {
+    exportBtn.disabled = false;
+  }
 }
 
 exportBtn.addEventListener("click", exportToPptx);

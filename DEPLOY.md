@@ -13,7 +13,7 @@
 浏览器（Admin / Worker）
    │  先经过 Cloudflare Access 登录（邮箱白名单：Admin + Worker）
    ▼
-Cloudflare Pages（静态页面 index.html / styles.css / script.js / pptx-export.js / permissions.js）
+Cloudflare Pages（静态页面 index.html / styles.css / script.js / house-images.js / pptx-export.js / permissions.js）
    │  _middleware.js 读取 Cf-Access-Authenticated-User-Email → 查 D1 角色
    │  /api/state   /api/me   /api/users   /api/health  →  Pages Functions
    ▼
@@ -164,7 +164,9 @@ GriffinScore/
 ├── styles.css            样式
 ├── script.js             前端逻辑（数据读写走 /api/state，3 秒轮询同步，按角色裁剪 UI）
 ├── permissions.js        前端角色权限矩阵（单一来源，避免硬编码）
-├── pptx-export.js        PPTX 导出（无依赖）
+├── house-images.js       House 图标清单加载 + 随机选图（供 PPTX 导出使用）
+├── pptx-export.js        PPTX 导出（3 页：Who Will Win / 分数 / Winning House，无依赖）
+├── asset/images/houseImg House 图标 + manifest.json
 ├── functions/
 │   ├── _middleware.js    鉴权中间件（读邮箱头 → 查角色 → 拦截其他人）
 │   ├── api/state.js      共享数据的读取 / 保存（乐观锁 + 角色校验）
