@@ -1375,7 +1375,8 @@ document.addEventListener("keydown", (e) => {
  * Split into three parts so the output can be customized independently:
  *   1. PPTX_CONFIG  — layout/format options (edit these to change the design).
  *   2. getExportData() — a snapshot of the currently shown table (week or overview).
- *   3. exportToPptx() — loads house icons and downloads the three-slide deck.
+ *   3. exportToPptx() — loads house icons and downloads the deck (the score
+ *      table automatically continues onto extra slides when it no longer fits).
  */
 
 const PPTX_CONFIG = {

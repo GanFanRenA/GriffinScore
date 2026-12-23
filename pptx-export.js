@@ -8,7 +8,7 @@
  *   - crc32 / ZipWriter   : ZIP container (bytes in → .pptx blob out)
  *   - xml utils           : XML escaping
  *   - ooxml parts         : one function per fixed package part
- *   - slide builders      : cover, score table and winning-house stamp
+ *   - slide builders      : cover, score table (auto-paginated) and winning-house stamp
  *   - PptxExport          : thin orchestrator (data → blob / download)
  */
 (function (global) {
@@ -182,6 +182,9 @@
     margin: 457200, // 0.5in
     labelW: 2743200, // 3.0in
     rowH: 365760, // 0.4in
+    maxTableRowH: 1051560, // 1.15in — upper bound for a score table row
+    minTableFontPt: 12, // score rows split onto a new slide below this size
+    rowFontRatio: 0.55, // row height (pt) * this ratio = table font size (pt)
     titleY: 274320, // 0.3in
     titleH: 640080, // 0.7in
     subtitleY: 960120, // 1.05in
@@ -843,28 +846,103 @@
     );
   }
 
-  function scoreSlideXml(data, colors, layout) {
-    const slideW = layout.slideW;
-    const slideH = layout.slideH;
-    const headers = data.headers;
-
+  // The score slide geometry depends only on the layout and the title/subtitle
+  // presence, so every continuation page shares the same card and table area.
+  function scorePageGeometry(data, layout) {
     const cardX = inch(0.55);
     const cardY = data.subtitle
       ? layout.subtitleY + layout.subtitleH + inch(0.22)
       : data.title
         ? layout.titleY + layout.titleH + inch(0.22)
         : inch(0.5);
-    const cardW = slideW - 2 * cardX;
-    const cardH = slideH - inch(0.32) - cardY;
+    const cardW = layout.slideW - 2 * cardX;
+    const cardH = layout.slideH - inch(0.32) - cardY;
     const cardPad = inch(0.22);
-    const tableX = cardX + cardPad;
-    const tableW = cardW - 2 * cardPad;
-    const tableAreaTop = cardY + cardPad;
-    const tableAreaH = cardH - 2 * cardPad;
+    return {
+      cardX,
+      cardY,
+      cardW,
+      cardH,
+      cardPad,
+      tableX: cardX + cardPad,
+      tableW: cardW - 2 * cardPad,
+      tableAreaTop: cardY + cardPad,
+      tableAreaH: cardH - 2 * cardPad,
+    };
+  }
+
+  function rowHeightForFont(fontPt, layout) {
+    return Math.ceil((fontPt / layout.rowFontRatio) * 12700);
+  }
+
+  function fontForRowHeight(rowH, layout) {
+    return Math.floor((rowH / 12700) * layout.rowFontRatio);
+  }
+
+  function tableFontSize(rowH, layout, desiredFontPt) {
+    return Math.min(desiredFontPt, Math.max(10, fontForRowHeight(rowH, layout)));
+  }
+
+  function hasTotalRow(data) {
+    return Boolean(data.showTotal && data.totals && data.totals.length);
+  }
+
+  // Splits score rows across slides whenever one page would have to shrink the
+  // table font below layout.minTableFontPt. Returns an array of row arrays; a
+  // single entry means "everything fits on one slide".
+  function paginateScoreRows(data, layout, tableAreaH) {
+    const rows = data.rows || [];
+    const desiredFontPt = data.fontSize || layout.subtitleSizePt;
+    const minFontPt = Math.min(layout.minTableFontPt, desiredFontPt);
+    const minRowH = rowHeightForFont(minFontPt, layout);
+    const rowsPerPage = Math.floor(tableAreaH / minRowH);
+    const nonLastCapacity = rowsPerPage - 1; // header row
+    const lastCapacity = nonLastCapacity - (hasTotalRow(data) ? 1 : 0);
+
+    if (lastCapacity < 1 || rows.length <= lastCapacity) return [rows];
+
+    let pageCount = 1;
+    while ((pageCount - 1) * nonLastCapacity + lastCapacity < rows.length) pageCount++;
+
+    // Distribute rows evenly so no continuation page is left with a single row.
+    const pages = [];
+    const base = Math.floor(rows.length / pageCount);
+    const extra = rows.length % pageCount;
+    let cursor = 0;
+    for (let page = 0; page < pageCount; page++) {
+      const size = base + (page < extra ? 1 : 0);
+      pages.push(rows.slice(cursor, cursor + size));
+      cursor += size;
+    }
+    return pages;
+  }
+
+  function scoreSlideXml(data, colors, layout, page) {
+    const p = page || { rows: data.rows || [] };
+    const geometry = p.geometry || scorePageGeometry(data, layout);
+    const slideW = layout.slideW;
+    const slideH = layout.slideH;
+    const headers = data.headers;
+    const rows = p.rows || [];
+    const showTotal = p.showTotal == null ? hasTotalRow(data) : p.showTotal;
+    const rowH =
+      p.rowH == null
+        ? Math.min(
+            layout.maxTableRowH,
+            Math.floor(
+              geometry.tableAreaH /
+                (1 + rows.length + (showTotal && hasTotalRow(data) ? 1 : 0))
+            )
+          )
+        : p.rowH;
+    const fontSize =
+      p.fontSize == null
+        ? tableFontSize(rowH, layout, data.fontSize || layout.subtitleSizePt)
+        : p.fontSize;
 
     const shapes = [];
     shapes.push(
-      shapeXml(2, "Scorecard", "roundRect", cardX, cardY, cardW, cardH, {
+      shapeXml(2, "Scorecard", "roundRect", geometry.cardX, geometry.cardY, geometry.cardW, geometry.cardH, {
         fill: colors.cardFill,
         lineColor: colors.cardBorder,
         lineWidthPt: 1,
@@ -906,29 +984,25 @@
       );
     }
 
-    const rowCount =
-      1 +
-      (data.rows || []).length +
-      (data.showTotal && data.totals && data.totals.length ? 1 : 0);
-    const rowH = Math.min(inch(1.15), Math.floor(tableAreaH / rowCount));
+    const rowCount = 1 + rows.length + (showTotal && hasTotalRow(data) ? 1 : 0);
     const tableH = rowH * rowCount;
-    const tableY = tableAreaTop + Math.round((tableAreaH - tableH) / 2);
-
-    const fitFontSize = Math.max(10, Math.floor((rowH / 12700) * 0.55));
+    const tableY = geometry.tableAreaTop + Math.round((geometry.tableAreaH - tableH) / 2);
     const tableData = Object.assign({}, data, {
-      fontSize: Math.min(data.fontSize || layout.subtitleSizePt, fitFontSize),
+      rows,
+      showTotal: showTotal && hasTotalRow(data),
+      fontSize,
     });
 
-    const labelW = Math.min(layout.labelW, Math.round(tableW * 0.32));
-    const houseW = Math.round((tableW - labelW) / headers.length);
+    const labelW = Math.min(layout.labelW, Math.round(geometry.tableW * 0.32));
+    const houseW = Math.round((geometry.tableW - labelW) / headers.length);
     const colW = [labelW].concat(headers.map(() => houseW));
 
     shapes.push(
       tableXml(
         5,
-        tableX,
+        geometry.tableX,
         tableY,
-        tableW,
+        geometry.tableW,
         colW,
         rowH,
         layout.borderPt,
@@ -946,6 +1020,33 @@
         angle: 5400000,
       },
     });
+  }
+
+  // One or more score slides: continuation pages repeat title, week label and
+  // table header; the total row belongs to the last page only.
+  function scoreSlidesXml(data, colors, layout) {
+    const geometry = scorePageGeometry(data, layout);
+    const pages = paginateScoreRows(data, layout, geometry.tableAreaH);
+    const hasTotal = hasTotalRow(data);
+    const pageRowCounts = pages.map(
+      (rows, index) => 1 + rows.length + (index === pages.length - 1 && hasTotal ? 1 : 0)
+    );
+    // A shared row height keeps every page visually consistent.
+    const rowH = Math.min(
+      layout.maxTableRowH,
+      Math.floor(geometry.tableAreaH / Math.max.apply(null, pageRowCounts))
+    );
+    const fontSize = tableFontSize(rowH, layout, data.fontSize || layout.subtitleSizePt);
+
+    return pages.map((rows, index) =>
+      scoreSlideXml(data, colors, layout, {
+        geometry,
+        rows,
+        rowH,
+        fontSize,
+        showTotal: index === pages.length - 1 && hasTotal,
+      })
+    );
   }
 
   function addLineShape(shapes, nextId, x1, y1, x2, y2, opts) {
@@ -1455,7 +1556,8 @@
     const winnerRecords = winnerIndexes.map((index) => houses[index]).filter(Boolean);
     const winner = attachImages(winnerRecords);
 
-    const slideCount = 3;
+    const scoreSlides = scoreSlidesXml(data, colors, layout);
+    const slideCount = 2 + scoreSlides.length; // cover + score pages + winner
     const zip = new ZipWriter();
     zip.add("[Content_Types].xml", contentTypesXml(slideCount, mediaParts));
     zip.add("_rels/.rels", rootRelsXml());
@@ -1468,10 +1570,13 @@
     zip.add("ppt/theme/theme1.xml", themeXml());
     zip.add("ppt/slides/slide1.xml", coverSlideXml(cover.records, theme, layout));
     zip.add("ppt/slides/_rels/slide1.xml.rels", slideRelsXml(cover.images));
-    zip.add("ppt/slides/slide2.xml", scoreSlideXml(data, colors, layout));
-    zip.add("ppt/slides/_rels/slide2.xml.rels", slideRelsXml([]));
-    zip.add("ppt/slides/slide3.xml", winnerSlideXml(winner.records, theme, layout));
-    zip.add("ppt/slides/_rels/slide3.xml.rels", slideRelsXml(winner.images));
+    scoreSlides.forEach((xml, index) => {
+      const slideNumber = index + 2;
+      zip.add("ppt/slides/slide" + slideNumber + ".xml", xml);
+      zip.add("ppt/slides/_rels/slide" + slideNumber + ".xml.rels", slideRelsXml([]));
+    });
+    zip.add("ppt/slides/slide" + slideCount + ".xml", winnerSlideXml(winner.records, theme, layout));
+    zip.add("ppt/slides/_rels/slide" + slideCount + ".xml.rels", slideRelsXml(winner.images));
     mediaParts.forEach((part) => zip.add("ppt/media/" + part.name, part.bytes));
 
     return zip.generateBlob();
